@@ -35,7 +35,7 @@ export default function App() {
   if (!profile || !profile.active)
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
-        <img src="/brand/topline-solar-logo-horizontal.svg" alt="Topline Solar" className="h-10" />
+        <img src={`${import.meta.env.BASE_URL}brand/topline-solar-logo-horizontal.svg`} alt="Topline Solar" className="h-10" />
         <p className="max-w-sm text-body">Your account doesn't have access yet. Ask the owner to set it up.</p>
         <Button variant="secondary" onClick={signOut}>Sign out</Button>
       </div>
@@ -43,7 +43,7 @@ export default function App() {
   const p = can(profile.role);
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
       <Suspense fallback={<PageLoader />}>
         {p.isPartner ? (
           <Routes><Route path="*" element={<PartnerHome />} /></Routes>

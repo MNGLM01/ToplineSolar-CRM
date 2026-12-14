@@ -1,0 +1,21 @@
+# The Supabase free plan pauses the database after 7 days with no use, and the app
+# then hangs on a loading spinner. This light request every 3 days keeps it awake.
+name: Keep database awake
+on:
+  schedule:
+    - cron: "15 3 */3 * *"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        env:
+          URL: https://lryxmzgmgeelzdtsbtse.supabase.co
+          KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxyeXhtemdtZ2VlbHpkdHNidHNlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ3MjkzNTgsImV4cCI6MjExMDMwNTM1OH0.vXImax_MdeJWF62XbELEGOBHUo9Ej4rLD37JczjRhHo
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/rest/v1/lead_stages?select=id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          echo "Supabase answered $code"
+          [ "$code" -lt 500 ]
