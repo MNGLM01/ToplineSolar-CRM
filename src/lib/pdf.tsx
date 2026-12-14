@@ -7,9 +7,9 @@ import type { EstimateSettings } from "./types";
 Font.register({
   family: "Inter",
   fonts: [
-    { src: "/pdf/Inter-Regular.ttf", fontWeight: 400 },
-    { src: "/pdf/Inter-SemiBold.ttf", fontWeight: 600 },
-    { src: "/pdf/Inter-Bold.ttf", fontWeight: 700 },
+    { src: `${import.meta.env.BASE_URL}pdf/Inter-Regular.ttf`, fontWeight: 400 },
+    { src: `${import.meta.env.BASE_URL}pdf/Inter-SemiBold.ttf`, fontWeight: 600 },
+    { src: `${import.meta.env.BASE_URL}pdf/Inter-Bold.ttf`, fontWeight: 700 },
   ],
 });
 Font.registerHyphenationCallback((w) => [w]);
@@ -39,7 +39,7 @@ const s = StyleSheet.create({
 function Header({ right }: { right: string }) {
   return (
     <View style={s.header} fixed>
-      <Image src="/pdf/logo-horizontal.png" style={{ width: 120, height: 34.7 }} />
+      <Image src={`${import.meta.env.BASE_URL}pdf/logo-horizontal.png`} style={{ width: 120, height: 34.7 }} />
       <Text style={{ fontSize: 8, color: C.muted }}>{right}</Text>
     </View>
   );
@@ -91,7 +91,7 @@ function Proposal({ q, co, est, requiredDocs, preparedBy }: ProposalInput) {
       {/* Cover */}
       <Page size="A4" style={{ fontFamily: "Inter", fontSize: 10, color: C.body }}>
         <View style={{ backgroundColor: C.navy, paddingHorizontal: 44, paddingTop: 44, paddingBottom: 40 }}>
-          <Image src="/pdf/logo-horizontal-dark.png" style={{ width: 170, height: 49 }} />
+          <Image src={`${import.meta.env.BASE_URL}pdf/logo-horizontal-dark.png`} style={{ width: 170, height: 49 }} />
           <View style={{ width: 48, height: 3, backgroundColor: C.amber, marginTop: 56, marginBottom: 16 }} />
           <Text style={{ fontSize: 30, fontWeight: 700, color: "#FFFFFF", lineHeight: 1.15 }}>Rooftop Solar Proposal</Text>
           <Text style={{ fontSize: 13, color: "#FFFFFFB3", marginTop: 8 }}>{num(q.capacity_kw)} kW {q.system_type} solar power system</Text>

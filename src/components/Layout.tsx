@@ -46,7 +46,7 @@ export function Layout() {
     <div className="min-h-dvh lg:pl-64">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-navy px-4 py-5 lg:flex">
-        <img src="/brand/topline-solar-logo-horizontal-dark.svg" alt="Topline Solar" className="mb-6 h-9 w-auto shrink-0 self-start px-2" />
+        <img src={`${import.meta.env.BASE_URL}brand/topline-solar-logo-horizontal-dark.svg`} alt="Topline Solar" className="mb-6 h-9 w-auto shrink-0 self-start px-2" />
         <button onClick={() => setNewOpen(true)} className="mb-4 flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-orange font-semibold text-white transition hover:bg-orange-dark">
           <Plus className="h-5 w-5" /> New lead
         </button>
@@ -70,7 +70,7 @@ export function Layout() {
 
       {/* Mobile top bar */}
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between bg-navy px-4 lg:hidden">
-        <img src="/brand/topline-solar-logo-horizontal-dark.svg" alt="Topline Solar" className="h-7 w-auto" />
+        <img src={`${import.meta.env.BASE_URL}brand/topline-solar-logo-horizontal-dark.svg`} alt="Topline Solar" className="h-7 w-auto" />
         {profile && <Avatar name={profile.full_name} size={30} />}
       </header>
 

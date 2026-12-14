@@ -37,7 +37,7 @@ export default function PartnerHome() {
     <div className="min-h-dvh">
       <header className="bg-navy">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4">
-          <img src="/brand/topline-solar-logo-horizontal-dark.svg" alt="Topline Solar" className="h-8 w-auto" />
+          <img src={`${import.meta.env.BASE_URL}brand/topline-solar-logo-horizontal-dark.svg`} alt="Topline Solar" className="h-8 w-auto" />
           <button onClick={signOut} className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/10 hover:text-white"><LogOut className="h-4 w-4" />Sign out</button>
         </div>
         <div className="mx-auto max-w-3xl px-4 pb-8 pt-4">
