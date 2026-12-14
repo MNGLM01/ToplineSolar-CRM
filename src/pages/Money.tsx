@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeIndianRupee, Handshake, MessageCircle, Phone, Plus, Wallet } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { fetchAll } from "../lib/fetchAll";
 import { can, useAuth } from "../lib/auth";
 import { KINDS, PERIODS, TXN_SELECT, periodRange, useCommissions, useDues, type MoneySummary, type TxnKind, type TxnRow } from "../lib/money";
 import { daysSince } from "../lib/projects";
@@ -53,17 +54,19 @@ function Dues({ isOwner, onPay }: { isOwner: boolean; onPay: (p: MoneyPreset) =>
         {data.map((d) => {
           const since = d.last_payment ?? d.start_date;
           const days = since ? daysSince(since) : null;
-          const pct = d.total_cost ? Math.round((d.received / d.total_cost) * 100) : 0;
+          const pct = d.total_cost && d.received != null ? Math.round((d.received / d.total_cost) * 100) : 0;
           const msg = `Namaste ${d.customer_name.split(" ")[0]} ji, Topline Solar se. Aapke solar project (${d.project_no}) ka ${rupees(d.pending)} baaki hai.${co?.upi_id ? ` UPI: ${co.upi_id}.` : ""} Dhanyavaad.`;
           return (
             <div key={d.project_id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <Link to={`/projects/${d.project_id}?tab=payments`} className="min-w-[200px] flex-1">
                 <p className="font-semibold text-ink">{d.customer_name}</p>
                 <p className="text-xs text-muted">{d.project_no}{d.village ? ` · ${d.village}` : ""} · {d.status}</p>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <div className="h-1.5 w-24 overflow-hidden rounded-full bg-cloud"><div className="h-full rounded-full bg-success" style={{ width: `${pct}%` }} /></div>
-                  <span className="text-xs text-muted">{rupees(d.received)} of {rupees(d.total_cost)}</span>
-                </div>
+                {d.total_cost != null && d.received != null && (
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <div className="h-1.5 w-24 overflow-hidden rounded-full bg-cloud"><div className="h-full rounded-full bg-success" style={{ width: `${pct}%` }} /></div>
+                    <span className="text-xs text-muted">{rupees(d.received)} of {rupees(d.total_cost)}</span>
+                  </div>
+                )}
               </Link>
               <div className="text-right">
                 <p className="text-lg font-extrabold tabular-nums text-orange-dark">{rupees(d.pending)}</p>
@@ -89,10 +92,11 @@ function Entries({ isOwner, onOpen }: { isOwner: boolean; onOpen: (t: TxnRow) =>
   const { data, isLoading } = useQuery({
     queryKey: ["money", "entries", period, kind], placeholderData: (p) => p,
     queryFn: async () => {
-      let q = supabase.from("transactions").select(TXN_SELECT).is("deleted_at", null).gte("txn_date", from).lte("txn_date", to);
-      if (kind === "in" || kind === "out") q = q.eq("direction", kind); else if (kind) q = q.eq("kind", kind);
-      const { data, error } = await q.order("txn_date", { ascending: false }).order("created_at", { ascending: false }).limit(1000);
-      if (error) throw error; return data as TxnRow[];
+      return fetchAll<TxnRow>((a, b) => {
+        let q = supabase.from("transactions").select(TXN_SELECT).is("deleted_at", null).gte("txn_date", from).lte("txn_date", to);
+        if (kind === "in" || kind === "out") q = q.eq("direction", kind); else if (kind) q = q.eq("kind", kind);
+        return q.order("txn_date", { ascending: false }).order("created_at", { ascending: false }).order("id").range(a, b);
+      });
     },
   });
   const { data: sum } = useQuery({
