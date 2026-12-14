@@ -23,7 +23,7 @@ export function NewLeadSheet({ open, onClose, partnerMode = false }: { open: boo
   const [more, setMore] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [dupe, setDupe] = useState<{ id: string; lead_no: string; name: string; assigned_name: string | null; visible: boolean } | null>(null);
+  const [dupe, setDupe] = useState<{ id: string | null; lead_no: string | null; name: string | null; assigned_name: string | null; visible: boolean } | null>(null);
   const { data: sources } = useSources();
   const { data: partners } = usePartners(!partnerMode);
   const { data: profiles } = useProfiles();
@@ -103,7 +103,9 @@ export function NewLeadSheet({ open, onClose, partnerMode = false }: { open: boo
           <div className="flex items-start gap-2 rounded-xl bg-orange-tint px-3 py-2.5 text-sm text-ink sm:col-span-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-orange" />
             <span>
-              Already a lead: <b>{dupe.name}</b> ({dupe.lead_no}){dupe.assigned_name ? `, with ${dupe.assigned_name}` : ""}.{" "}
+              {dupe.name
+                ? <>Already a lead: <b>{dupe.name}</b> ({dupe.lead_no}){dupe.assigned_name ? `, with ${dupe.assigned_name}` : ""}.{" "}</>
+                : <>This customer is already with Topline Solar, so it can't be added again.{" "}</>}
               {dupe.visible && !partnerMode && <button className="font-semibold text-blue underline" onClick={() => { onClose(); nav(`/leads/${dupe.id}`); }}>Open it</button>}
             </span>
           </div>

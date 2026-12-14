@@ -17,7 +17,7 @@ export interface Project {
   inverter_capacity_kw: number | null; inverter_serial: string | null; panel_serials: string | null; structure_type: string | null;
   battery_details: string | null; locked: boolean; notes: string | null; created_at: string; updated_at: string; deleted_at: string | null;
 }
-export type ProjectRow = Project & { customer: Pick<Customer, "name" | "phone" | "village" | "district" | "customer_no">; milestones: { status: string }[] };
+export type ProjectRow = Omit<Project, "total_cost"> & { customer: Pick<Customer, "name" | "phone" | "village" | "district" | "customer_no">; milestones: { status: string }[] };
 export interface Milestone { id: number; project_id: string; step: number; status: "pending" | "in_progress" | "done" | "not_needed"; done_on: string | null; note: string | null; updated_by: string | null; updated_at: string }
 export interface ChecklistStage { id: number; name: string; sort: number; active: boolean }
 export interface ChecklistItem { id: number; stage_id: number; text: string; required: boolean; sort: number; active: boolean }
@@ -78,6 +78,11 @@ export const useChecklistTemplate = () => useQuery({
   },
 });
 
+// Every project column except total_cost. The database hides total_cost from
+// direct reads (only the owner may list project values), so screens read it
+// one project at a time through the project_value() function instead.
+export const PROJECT_COLS = "id, project_no, customer_id, lead_id, capacity_kw, system_type, customer_type, finance_type, status_id, status_changed_at, assigned_to, installer_names, start_date, installed_on, completed_on, panel_brand, panel_wattage, panel_count, inverter_brand, inverter_capacity_kw, inverter_serial, panel_serials, structure_type, battery_details, locked, notes, created_by, created_at, updated_at, deleted_at";
+
 export type ProjectView = "current" | "finished" | "paused";
 export interface ProjectFilters { view: ProjectView; q?: string; status?: string; district?: string; assigned?: string; stuckDays?: string }
 
@@ -88,7 +93,7 @@ export function useProjects(f: ProjectFilters, statuses: ProjectStatus[] | undef
       const ids = (pred: (s: ProjectStatus) => boolean) => statuses!.filter(pred).map((s) => s.id);
       const inner = f.district || f.q ? "!inner" : "";
       let q = supabase.from("projects")
-        .select(`*, customer:customers${inner}(name, phone, village, district, customer_no), milestones:project_milestones(status)`)
+        .select(`${PROJECT_COLS}, customer:customers${inner}(name, phone, village, district, customer_no), milestones:project_milestones(status)`)
         .is("deleted_at", null);
       if (f.status) q = q.eq("status_id", Number(f.status));
       else if (f.view === "finished") q = q.in("status_id", ids((s) => s.is_completed));
@@ -107,7 +112,7 @@ export function useProjects(f: ProjectFilters, statuses: ProjectStatus[] | undef
       const order = f.view === "finished" ? "completed_on" : "status_changed_at";
       const { data, error } = await q.order(order, { ascending: f.view !== "finished", nullsFirst: false }).limit(500);
       if (error) throw error;
-      return data as ProjectRow[];
+      return data as unknown as ProjectRow[];
     },
   });
 }
@@ -116,9 +121,13 @@ export function useProject(id: string | undefined) {
   return useQuery({
     queryKey: ["project", id], enabled: !!id,
     queryFn: async () => {
-      const { data, error } = await supabase.from("projects").select("*, customer:customers(*)").eq("id", id!).maybeSingle();
+      const [{ data, error }, value] = await Promise.all([
+        supabase.from("projects").select(`${PROJECT_COLS}, customer:customers(*)`).eq("id", id!).maybeSingle(),
+        supabase.rpc("project_value", { p: id! }),
+      ]);
       if (error) throw error;
-      return data as (Project & { customer: Customer }) | null;
+      if (!data) return null;
+      return { ...data, total_cost: value.error ? null : (value.data as number | null) } as unknown as Project & { customer: Customer };
     },
   });
 }

@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { fetchAll } from "./fetchAll";
 import { kindInfo, type CommissionRow, type Due, type TxnKind } from "./money";
 import type { Profile } from "./types";
 
@@ -22,9 +23,6 @@ const d = (s: string | null | undefined) => (s ? new Date(s.length === 10 ? `${s
 const endOf = (to: string) => new Date(new Date(`${to}T00:00:00`).getTime() + 86_400_000).toISOString();
 const startOf = (from: string) => new Date(`${from}T00:00:00`).toISOString();
 const pctOf = (a: number, b: number) => (b > 0 ? Math.round((a * 1000) / b) / 10 : 0);
-async function rows<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
-  const { data, error } = await p; if (error) throw error; return (data ?? []) as T[];
-}
 
 type LeadRow = {
   lead_no: string; name: string; phone: string; village: string | null; district: string | null; monthly_bill: number | null;
@@ -32,7 +30,7 @@ type LeadRow = {
   stage: { name: string } | null; source: { name: string } | null; partner: { name: string } | null;
 };
 type ProjectRow = {
-  project_no: string; capacity_kw: number | null; system_type: string; finance_type: string; total_cost: number | null; assigned_to: string | null;
+  project_no: string; capacity_kw: number | null; system_type: string; finance_type: string; assigned_to: string | null;
   status_changed_at: string; start_date: string | null; installed_on: string | null; completed_on: string | null; created_at: string; installer_names: string | null;
   customer: { name: string; phone: string; village: string | null; district: string | null } | null; status: { name: string } | null;
 };
@@ -47,18 +45,18 @@ async function dashLeads(ctx: Ctx) {
   if (error) throw error;
   return data as { by_source: { name: string; count: number; won: number }[]; team: { name: string; role: string; leads: number; open: number; followups_done: number; overdue: number; won: number }[] };
 }
-const txns = (ctx: Ctx, dir: "in" | "out") => rows<TxnLite>(supabase.from("transactions")
+const txns = (ctx: Ctx, dir: "in" | "out") => fetchAll<TxnLite>((a, b) => supabase.from("transactions")
   .select("txn_no, kind, direction, amount, txn_date, mode, paid_to, reference, note, project:projects(project_no, customer:customers(name)), partner:partners(name), category:expense_categories(name)")
-  .is("deleted_at", null).eq("direction", dir).gte("txn_date", ctx.from).lte("txn_date", ctx.to).order("txn_date"));
-const projectMoney = (ctx: Ctx) => rows<ProjectMoneyRow>(supabase.rpc("report_project_money", { d_from: ctx.from, d_to: ctx.to }));
+  .is("deleted_at", null).eq("direction", dir).gte("txn_date", ctx.from).lte("txn_date", ctx.to).order("txn_date").order("id").range(a, b));
+const projectMoney = (ctx: Ctx) => fetchAll<ProjectMoneyRow>((a, b) => supabase.rpc("report_project_money", { d_from: ctx.from, d_to: ctx.to }).range(a, b), (r) => r.project_no);
 
 export const REPORTS: ReportDef[] = [
   {
     id: "leads", group: "Leads", title: "Leads", text: "Every lead added in the period with stage, source and salesperson", usesPeriod: true,
     async build(ctx) {
-      const data = await rows<LeadRow>(supabase.from("leads")
+      const data = await fetchAll<LeadRow>((a, b) => supabase.from("leads")
         .select("lead_no, name, phone, village, district, monthly_bill, temperature, assigned_to, created_at, won_at, next_followup_at, deal_value, stage:lead_stages(name), source:lead_sources(name), partner:partners(name)")
-        .is("deleted_at", null).gte("created_at", startOf(ctx.from)).lt("created_at", endOf(ctx.to)).order("created_at").limit(10000));
+        .is("deleted_at", null).gte("created_at", startOf(ctx.from)).lt("created_at", endOf(ctx.to)).order("created_at").order("id").range(a, b));
       const head = ["Lead no", "Name", "Mobile", "Village", "District", "Monthly bill (₹)", "Stage", "Hot/Warm/Cold", "Source", "Referral partner", "Salesperson", "Added on", "Next follow-up", "Won on"];
       if (ctx.isOwner) head.push("Deal value (₹)");
       return {
@@ -90,9 +88,12 @@ export const REPORTS: ReportDef[] = [
   {
     id: "projects", group: "Projects", title: "Project status", text: "All projects as of today with stage, dates and installer",
     async build(ctx) {
-      const data = await rows<ProjectRow>(supabase.from("projects")
-        .select("project_no, capacity_kw, system_type, finance_type, total_cost, assigned_to, status_changed_at, start_date, installed_on, completed_on, created_at, installer_names, customer:customers(name, phone, village, district), status:project_statuses(name)")
-        .is("deleted_at", null).order("created_at").limit(10000));
+      const data = await fetchAll<ProjectRow>((a, b) => supabase.from("projects")
+        .select("project_no, capacity_kw, system_type, finance_type, assigned_to, status_changed_at, start_date, installed_on, completed_on, created_at, installer_names, customer:customers(name, phone, village, district), status:project_statuses(name)")
+        .is("deleted_at", null).order("created_at").order("id").range(a, b));
+      // project value is not readable in lists; the owner gets it from the owner-only money report
+      const value = new Map<string, number | null>();
+      if (ctx.isOwner) (await projectMoney({ ...ctx, from: "2000-01-01", to: "2999-12-31" })).forEach((m) => value.set(m.project_no, m.total_cost));
       const now = Date.now();
       const head = ["Project no", "Customer", "Mobile", "Village", "District", "kW", "System", "Payment", "Stage", "Days in stage", "Salesperson", "Installer", "Booked on", "Work started", "Installed on", "Completed on"];
       if (ctx.isOwner) head.push("Project value (₹)");
@@ -102,7 +103,7 @@ export const REPORTS: ReportDef[] = [
           const r: Cell[] = [p.project_no, p.customer?.name ?? "", p.customer?.phone ?? "", p.customer?.village ?? "", p.customer?.district ?? "", p.capacity_kw,
             p.system_type, p.finance_type, p.status?.name ?? "", Math.floor((now - new Date(p.status_changed_at).getTime()) / 86_400_000),
             nameOf(ctx, p.assigned_to), p.installer_names, d(p.created_at), d(p.start_date), d(p.installed_on), d(p.completed_on)];
-          if (ctx.isOwner) r.push(p.total_cost);
+          if (ctx.isOwner) r.push(value.get(p.project_no) ?? null);
           return r;
         }),
       };
@@ -113,9 +114,9 @@ export const REPORTS: ReportDef[] = [
     async build() {
       type R = { status: string; file_name: string; reject_reason: string | null; created_at: string; type: { name: string } | null;
         project: { project_no: string; customer: { name: string; phone: string } | null } | null; lead: { lead_no: string; name: string; phone: string } | null };
-      const data = await rows<R>(supabase.from("documents")
+      const data = await fetchAll<R>((a, b) => supabase.from("documents")
         .select("status, file_name, reject_reason, created_at, type:document_types(name), project:projects(project_no, customer:customers(name, phone)), lead:leads(lead_no, name, phone)")
-        .is("deleted_at", null).in("status", ["pending", "rejected"]).order("created_at").limit(10000));
+        .is("deleted_at", null).in("status", ["pending", "rejected"]).order("created_at").order("id").range(a, b));
       return {
         sheet: "Documents pending", head: ["Customer", "Mobile", "Project / lead no", "Document", "Status", "Why rejected", "Uploaded on", "File"], dates: [6],
         rows: data.map((x) => [x.project?.customer?.name ?? x.lead?.name ?? "", x.project?.customer?.phone ?? x.lead?.phone ?? "", x.project?.project_no ?? x.lead?.lead_no ?? "",
@@ -128,9 +129,9 @@ export const REPORTS: ReportDef[] = [
     async build() {
       type R = { stage: string; application_no: string | null; expected_amount: number | null; applied_on: string | null; approved_on: string | null; received_amount: number | null; received_on: string | null;
         project: { project_no: string; capacity_kw: number | null; installed_on: string | null; deleted_at: string | null; customer: { name: string; phone: string; district: string | null } | null } | null };
-      const data = (await rows<R>(supabase.from("subsidies")
+      const data = (await fetchAll<R>((a, b) => supabase.from("subsidies")
         .select("stage, application_no, expected_amount, applied_on, approved_on, received_amount, received_on, project:projects(project_no, capacity_kw, installed_on, deleted_at, customer:customers(name, phone, district))")
-        .limit(10000))).filter((x) => x.project && !x.project.deleted_at);
+        .order("project_id").range(a, b))).filter((x) => x.project && !x.project.deleted_at);
       return {
         sheet: "Subsidy", head: ["Project no", "Customer", "Mobile", "District", "kW", "Installed on", "Subsidy stage", "Application no", "Expected (₹)", "Applied on", "Approved on", "Received (₹)", "Received on"],
         money: [8, 11], dates: [5, 9, 10, 12],
@@ -141,8 +142,12 @@ export const REPORTS: ReportDef[] = [
   },
   {
     id: "dues", group: "Money", title: "Dues by customer", text: "What each customer still has to pay",
-    async build() {
-      const data = (await rows<Due>(supabase.rpc("dues_list"))).filter((x) => x.pending > 0);
+    async build(ctx) {
+      const data = (await fetchAll<Due>((a, b) => supabase.rpc("dues_list").range(a, b), (r) => r.project_id)).filter((x) => x.pending > 0);
+      if (!ctx.isOwner) return {
+        sheet: "Dues", head: ["Customer", "Mobile", "Village", "Project no", "Stage", "Due (₹)", "Last payment"], money: [5], dates: [6],
+        rows: data.map((x) => [x.customer_name, x.phone, x.village, x.project_no, x.status, x.pending, d(x.last_payment)]),
+      };
       return {
         sheet: "Dues", head: ["Customer", "Mobile", "Village", "Project no", "Stage", "Project value (₹)", "Received (₹)", "Due (₹)", "Last payment"], money: [5, 6, 7], dates: [8],
         rows: data.map((x) => [x.customer_name, x.phone, x.village, x.project_no, x.status, x.total_cost, x.received, x.pending, d(x.last_payment)]),
@@ -152,7 +157,7 @@ export const REPORTS: ReportDef[] = [
   {
     id: "commissions", group: "Money", title: "Referral commission", text: "Commission earned, paid and still to pay per partner",
     async build() {
-      const data = await rows<CommissionRow>(supabase.rpc("commission_list"));
+      const data = await fetchAll<CommissionRow>((a, b) => supabase.rpc("commission_list").range(a, b), (r) => r.id);
       return {
         sheet: "Commission", head: ["Partner", "Customer", "Project no", "kW", "Earned on", "Commission (₹)", "Paid (₹)", "To pay (₹)"], money: [5, 6, 7], dates: [4],
         rows: data.map((x) => [x.partner_name, x.customer_name, x.project_no, x.capacity_kw, d(x.earned_at), x.amount, x.paid, x.pending]),

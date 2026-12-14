@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
+import { fetchAll } from "./fetchAll";
 
 export type TxnKind = "customer_payment" | "loan_disbursal" | "other_in" | "labour" | "vendor" | "commission" | "office_expense" | "other_out";
 export const PAY_MODES = ["Cash", "UPI", "Bank transfer", "Cheque"] as const;
@@ -25,7 +26,7 @@ export interface Txn {
 export type TxnRow = Txn & { project: { project_no: string; customer: { name: string } | null } | null; partner: { name: string } | null; category: { name: string } | null };
 export interface ExpenseCategory { id: number; name: string; sort: number; active: boolean }
 export interface ProjectMoney { total_cost: number | null; received: number; pending: number; spent: number | null; profit: number | null; last_payment: string | null }
-export interface Due { project_id: string; project_no: string; customer_name: string; phone: string; village: string | null; status: string; total_cost: number; received: number; pending: number; last_payment: string | null; start_date: string | null; locked: boolean }
+export interface Due { project_id: string; project_no: string; customer_name: string; phone: string; village: string | null; status: string; total_cost: number | null; received: number | null; pending: number; last_payment: string | null; start_date: string | null; locked: boolean }
 export interface MoneySummary { money_in: number; money_out: number; customer_payments: number; project_spend: number; office_expenses: number; commissions_paid: number; net: number; pending_dues: number; commissions_unpaid: number }
 export interface CommissionRow { id: string; partner_id: string; partner_name: string; project_id: string; project_no: string; customer_name: string; capacity_kw: number | null; amount: number; basis: string; earned_at: string; paid: number; pending: number }
 
@@ -43,18 +44,19 @@ export const useProjectMoney = (projectId: string | undefined) => useQuery({
 export const useProjectTxns = (projectId: string | undefined) => useQuery({
   queryKey: ["money", "txns", "project", projectId], enabled: !!projectId,
   queryFn: async () => {
-    const { data, error } = await supabase.from("transactions").select(TXN_SELECT).eq("project_id", projectId!).is("deleted_at", null)
+    // through the server: the office manager sees this one project's customer payments here, but not in any list
+    const { data, error } = await supabase.rpc("project_txns", { p: projectId! }).select(TXN_SELECT)
       .order("txn_date", { ascending: false }).order("created_at", { ascending: false });
-    if (error) throw error; return data as TxnRow[];
+    if (error) throw error; return data as unknown as TxnRow[];
   },
 });
 export const useDues = () => useQuery({
   queryKey: ["money", "dues"],
-  queryFn: async () => { const { data, error } = await supabase.rpc("dues_list"); if (error) throw error; return data as Due[]; },
+  queryFn: () => fetchAll<Due>((a, b) => supabase.rpc("dues_list").range(a, b), (r) => r.project_id),
 });
 export const useCommissions = (enabled = true) => useQuery({
   queryKey: ["money", "commissions"], enabled,
-  queryFn: async () => { const { data, error } = await supabase.rpc("commission_list"); if (error) throw error; return data as CommissionRow[]; },
+  queryFn: () => fetchAll<CommissionRow>((a, b) => supabase.rpc("commission_list").range(a, b), (r) => r.id),
 });
 
 export const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };

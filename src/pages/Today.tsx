@@ -3,6 +3,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, CalendarClock, Inbox, Trophy, Plus, ChevronRight, FolderKanban, FileCheck2, FileX2, Timer, LayoutDashboard } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { fetchAll } from "../lib/fetchAll";
 import { can, useAuth } from "../lib/auth";
 import { useFollowupCounts, useFollowups } from "../lib/followups";
 import { useStages } from "../lib/queries";
@@ -37,10 +38,10 @@ export default function Today() {
         base().gte("created_at", som.toISOString()),
         base().eq("stage_id", won).gte("won_at", som.toISOString()),
         base().not("stage_id", "in", `(${won},${lost})`),
-        supabase.from("leads").select("stage_id").is("deleted_at", null).limit(5000),
+        fetchAll<{ stage_id: number }>((a, b) => supabase.from("leads").select("stage_id").is("deleted_at", null).order("id").range(a, b)),
       ]);
       const stageCounts: Record<number, number> = {};
-      (byStage.data ?? []).forEach((r: { stage_id: number }) => { stageCounts[r.stage_id] = (stageCounts[r.stage_id] ?? 0) + 1; });
+      byStage.forEach((r) => { stageCounts[r.stage_id] = (stageCounts[r.stage_id] ?? 0) + 1; });
       return { unassigned: unassigned.count ?? 0, newMonth: newMonth.count ?? 0, wonMonth: wonMonth.count ?? 0, open: open.count ?? 0, stageCounts };
     },
     enabled: !!stages,

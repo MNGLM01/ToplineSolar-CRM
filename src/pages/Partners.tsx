@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Handshake, Plus, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+import { fetchAll } from "../lib/fetchAll";
 import { useCommissions } from "../lib/money";
 import { usePartners, useProfiles, useStages } from "../lib/queries";
 import { fmtPhone, normaliseMobile, rupees, telLink } from "../lib/format";
@@ -27,10 +28,11 @@ export default function Partners() {
   const { data: counts } = useQuery({
     queryKey: ["leads", "partner-counts"],
     queryFn: async () => {
-      const { data } = await supabase.from("leads").select("partner_id, stage_id").not("partner_id", "is", null).is("deleted_at", null).limit(5000);
+      const data = await fetchAll<{ partner_id: string; stage_id: number }>((a, b) => supabase.from("leads").select("partner_id, stage_id")
+        .not("partner_id", "is", null).is("deleted_at", null).order("id").range(a, b));
       const won = new Set(stages?.filter((s) => s.is_won).map((s) => s.id));
       const m: Record<string, { total: number; won: number }> = {};
-      (data ?? []).forEach((r: { partner_id: string; stage_id: number }) => {
+      data.forEach((r) => {
         m[r.partner_id] ??= { total: 0, won: 0 }; m[r.partner_id].total++; if (won.has(r.stage_id)) m[r.partner_id].won++;
       });
       return m;
